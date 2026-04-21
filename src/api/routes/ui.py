@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from src.api.dependencies import get_confluence_client, get_tree_builder
+from src.api.routes import export as export_routes
 from src.logger import get_logger
 
 logger = get_logger(__name__)
@@ -166,4 +167,48 @@ async def load_children_html(
     return templates.TemplateResponse(
         "tree.html",
         {"request": request, "roots": state["roots"]},
+    )
+
+
+@router.post("/api/export/start", response_class=HTMLResponse)
+async def start_export_html(
+    request: Request,
+    confluence = Depends(get_confluence_client),
+    tree = Depends(get_tree_builder),
+) -> str:
+    """Start export and return progress (HTMX endpoint)."""
+    # Call the export service
+    result = await export_routes.start_export(confluence, tree)
+
+    # Render progress template
+    return templates.TemplateResponse(
+        "export_progress.html",
+        {
+            "request": request,
+            "status": result.status,
+            "processed": result.processed,
+            "total": result.total,
+            "current_page_title": result.current_page_title,
+            "errors": result.errors,
+            "exported_files": result.exported_files,
+        },
+    )
+
+
+@router.get("/api/export/progress", response_class=HTMLResponse)
+async def get_export_progress_html(request: Request) -> str:
+    """Get export progress as HTML (HTMX endpoint)."""
+    result = await export_routes.get_export_progress()
+
+    return templates.TemplateResponse(
+        "export_progress.html",
+        {
+            "request": request,
+            "status": result.status,
+            "processed": result.processed,
+            "total": result.total,
+            "current_page_title": result.current_page_title,
+            "errors": result.errors,
+            "exported_files": result.exported_files,
+        },
     )

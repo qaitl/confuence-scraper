@@ -1,0 +1,363 @@
+<div id="export-status" class="export-progress">
+    <h3>📊 Export Progress</h3>
+
+    {% if status == "completed" %}
+        <div class="status success">
+            ✅ Export completed successfully!
+        </div>
+    {% elif status == "failed" %}
+        <div class="status error">
+            ❌ Export failed - no files exported
+        </div>
+    {% elif status == "running" %}
+        <div class="status running">
+            ⏳ Export in progress...
+        </div>
+    {% else %}
+        <div class="status idle">
+            Ready to export
+        </div>
+    {% endif %}
+
+    <!-- Progress Bar -->
+    {% if total > 0 %}
+        <div class="progress-bar">
+            <div class="progress-bar-fill" style="width: {{ (processed / total * 100)|int }}%"></div>
+        </div>
+        <div class="progress-text">
+            {{ processed }} / {{ total }} pages processed
+        </div>
+    {% endif %}
+
+    <!-- Current Page -->
+    {% if current_page_title %}
+        <div class="current-page">
+            Currently processing: <strong>{{ current_page_title }}</strong>
+        </div>
+    {% endif %}
+
+    <!-- Stats -->
+    <div class="export-stats">
+        <div class="stat">
+            <span class="stat-label">Exported:</span>
+            <span class="stat-value">{{ exported_files|length }}</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Errors:</span>
+            <span class="stat-value {% if errors %}error{% endif %}">{{ errors|length }}</span>
+        </div>
+    </div>
+
+    <!-- Errors List -->
+    {% if errors %}
+        <div class="errors">
+            <h4>⚠️ Errors ({{ errors|length }})</h4>
+            <ul>
+                {% for error in errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <!-- Exported Files List -->
+    {% if exported_files %}
+        <div class="exported-files">
+            <h4>📄 Exported Files ({{ exported_files|length }})</h4>
+            <ul>
+                {% for file in exported_files %}
+                    <li><code>{{ file|basename }}</code></li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <!-- Export Directory -->
+    {% if exported_files %}
+        <div class="export-dir">
+            <strong>Export directory:</strong>
+            <code>{{ exported_files[0]|dirname }}</code>
+        </div>
+    {% endif %}
+
+    <!-- Action Buttons -->
+    <div class="export-actions">
+        {% if status == "idle" or status == "completed" or status == "failed" %}
+            <button
+                hx-post="/api/export/start"
+                hx-swap="outerHTML"
+                hx-target="#export-status"
+                hx-on="htmx:afterRequest: refreshExportProgress()"
+                class="btn btn-success"
+            >
+                {% if status == "completed" %}
+                    🔄 Re-export
+                {% else %}
+                    ⬇️ Start Export
+                {% endif %}
+            </button>
+        {% endif %}
+
+        {% if status == "running" %}
+            <button
+                hx-get="/api/export/progress"
+                hx-swap="outerHTML"
+                hx-target="#export-status"
+                hx-trigger="every 1s"
+                class="btn btn-secondary"
+                disabled
+            >
+                ⏳ Exporting...
+            </button>
+        {% endif %}
+
+        <button
+            hx-get="/"
+            hx-target="body"
+            class="btn btn-secondary"
+        >
+            ← Back
+        </button>
+    </div>
+</div>
+
+<style>
+    .export-progress {
+        background: #f6f8fa;
+        padding: 16px;
+        border-radius: 4px;
+        border-left: 4px solid #0052cc;
+    }
+
+    .export-progress h3 {
+        margin: 0 0 16px 0;
+        color: #0052cc;
+    }
+
+    .export-progress h4 {
+        margin: 12px 0 8px 0;
+        font-size: 14px;
+        color: #333;
+    }
+
+    .status {
+        padding: 12px;
+        border-radius: 4px;
+        margin-bottom: 16px;
+        font-weight: 500;
+    }
+
+    .status.success {
+        background: #e3fcef;
+        color: #216e4e;
+        border: 1px solid #36b37e;
+    }
+
+    .status.error {
+        background: #ffeceb;
+        color: #ae2a19;
+        border: 1px solid #ae2a19;
+    }
+
+    .status.running {
+        background: #e7f5ff;
+        color: #0052cc;
+        border: 1px solid #0052cc;
+    }
+
+    .status.idle {
+        background: #f5f5f5;
+        color: #626f86;
+        border: 1px solid #ddd;
+    }
+
+    .progress-bar {
+        width: 100%;
+        height: 12px;
+        background: #e1e4e8;
+        border-radius: 4px;
+        overflow: hidden;
+        margin-bottom: 8px;
+    }
+
+    .progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #0052cc, #3b6fe0);
+        transition: width 0.3s ease;
+    }
+
+    .progress-text {
+        font-size: 12px;
+        color: #626f86;
+        margin-bottom: 12px;
+    }
+
+    .current-page {
+        padding: 8px;
+        background: white;
+        border-radius: 4px;
+        font-size: 13px;
+        margin-bottom: 12px;
+        border-left: 3px solid #0052cc;
+    }
+
+    .export-stats {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+        padding: 12px;
+        background: white;
+        border-radius: 4px;
+    }
+
+    .stat {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+    }
+
+    .stat-label {
+        color: #626f86;
+        font-weight: 500;
+    }
+
+    .stat-value {
+        font-weight: 700;
+        font-size: 16px;
+        color: #0052cc;
+    }
+
+    .stat-value.error {
+        color: #ae2a19;
+    }
+
+    .errors {
+        background: #ffeceb;
+        padding: 12px;
+        border-radius: 4px;
+        margin-bottom: 12px;
+        border: 1px solid #ae2a19;
+    }
+
+    .errors h4 {
+        margin-top: 0;
+        color: #ae2a19;
+    }
+
+    .errors ul {
+        margin: 8px 0 0 0;
+        padding-left: 20px;
+        font-size: 12px;
+    }
+
+    .errors li {
+        margin: 4px 0;
+        color: #5d1f1a;
+    }
+
+    .exported-files {
+        background: white;
+        padding: 12px;
+        border-radius: 4px;
+        margin-bottom: 12px;
+        border: 1px solid #36b37e;
+    }
+
+    .exported-files h4 {
+        color: #216e4e;
+        margin-top: 0;
+    }
+
+    .exported-files ul {
+        margin: 8px 0 0 0;
+        padding-left: 20px;
+        font-size: 12px;
+    }
+
+    .exported-files li {
+        margin: 4px 0;
+        color: #333;
+        word-break: break-all;
+    }
+
+    .exported-files code {
+        background: #f6f8fa;
+        padding: 2px 4px;
+        border-radius: 2px;
+        font-size: 11px;
+    }
+
+    .export-dir {
+        padding: 12px;
+        background: white;
+        border-radius: 4px;
+        margin-bottom: 12px;
+        font-size: 12px;
+    }
+
+    .export-dir code {
+        display: block;
+        margin-top: 6px;
+        padding: 8px;
+        background: #f6f8fa;
+        border-radius: 2px;
+        overflow-x: auto;
+        word-break: break-all;
+    }
+
+    .export-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 16px;
+    }
+
+    .btn {
+        padding: 10px 16px;
+        border: none;
+        border-radius: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-success {
+        background-color: #36b37e;
+        color: white;
+    }
+
+    .btn-success:hover {
+        background-color: #2d9959;
+    }
+
+    .btn-secondary {
+        background-color: #f6f8fa;
+        color: #0052cc;
+        border: 1px solid #ddd;
+    }
+
+    .btn-secondary:hover {
+        background-color: #f0f2f5;
+    }
+
+    .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+</style>
+
+<script>
+    function refreshExportProgress() {
+        // Auto-refresh every 2 seconds while running
+        const interval = setInterval(() => {
+            fetch("/api/export/progress")
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status !== "running") {
+                        clearInterval(interval);
+                    }
+                });
+        }, 2000);
+    }
+</script>
