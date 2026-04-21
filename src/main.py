@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api.routes import export, pages
+from src.config import Settings
 from src.config import settings
 from src.logger import logger
 

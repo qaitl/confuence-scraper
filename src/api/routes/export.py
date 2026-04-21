@@ -9,20 +9,31 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
+# Placeholder for export state (Phase 4)
+_export_state: dict = {}
+
 
 @router.post("/start", response_model=ExportProgressResponse)
 async def start_export(request: ExportRequest) -> ExportProgressResponse:
     """Start exporting selected pages to Markdown.
 
-    TODO: Phase 4 - Implement with MarkdownExporter
+    Phase 4: Will implement with MarkdownExporter
     """
-    raise HTTPException(status_code=501, detail="Not implemented - Phase 4")
+    # TODO: Phase 4 implementation
+    raise HTTPException(
+        status_code=501,
+        detail="Export not implemented yet (Phase 4)",
+    )
 
 
 @router.get("/progress", response_model=ExportProgressResponse)
 async def get_export_progress() -> ExportProgressResponse:
     """Get export progress.
 
-    TODO: Phase 4 - Implement progress tracking
+    Phase 4: Will implement progress tracking
     """
-    raise HTTPException(status_code=501, detail="Not implemented - Phase 4")
+    # TODO: Phase 4 implementation
+    raise HTTPException(
+        status_code=501,
+        detail="Export not implemented yet (Phase 4)",
+    )
