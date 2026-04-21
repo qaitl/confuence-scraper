@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Confluence POC{% endblock %}</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 Confluence Page Scraper</h1>
+            <p class="tagline">Discover, select, and export Confluence pages as Markdown</p>
+        </header>
+
+        <main>
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer>
+            <p class="version">v0.1.0 | Phase 3: UI</p>
+            <p class="links">
+                <a href="/docs" target="_blank">API Docs</a> •
+                <a href="https://github.com/..." target="_blank">GitHub</a>
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        // HTMX Configuration
+        htmx.config.defaultIndicatorStyle = "spinner";
+        htmx.config.defaultSwapStyle = "outerHTML";
+
+        // Notifications
+        function showNotification(message, type = "info") {
+            const notification = document.createElement("div");
+            notification.className = `notification notification-${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => notification.remove(), 5000);
+        }
+
+        // Event handlers
+        document.body.addEventListener("htmx:responseError", (evt) => {
+            showNotification(`Error: ${evt.detail.xhr.statusText}`, "error");
+        });
+
+        document.body.addEventListener("htmx:sendError", (evt) => {
+            showNotification("Network error. Check connection.", "error");
+        });
+
+        document.body.addEventListener("htmx:loadError", (evt) => {
+            showNotification(`Load error: ${evt.detail.xhr.status}`, "error");
+        });
+    </script>
+</body>
+</html>

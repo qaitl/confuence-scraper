@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Confluence POC - Page Explorer{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <h2>📍 Step 1: Discover Pages</h2>
+    <div class="form-group">
+        <label for="page-ids">Enter Confluence Page IDs (comma-separated):</label>
+        <input
+            type="text"
+            id="page-ids"
+            placeholder="e.g., 123456, 789012, 345678"
+            class="form-input"
+        >
+        <small>Find page ID in Confluence URL: /pages/<strong>123456</strong>/...</small>
+    </div>
+    <div class="form-actions">
+        <button
+            hx-post="/api/pages/discover"
+            hx-on="htmx:configRequest: event.detail.parameters = {page_ids: document.getElementById('page-ids').value.split(',').map(x => x.trim()).filter(x => x)}"
+            hx-swap="innerHTML"
+            hx-target="#tree-container"
+            class="btn btn-primary"
+            id="discover-btn"
+        >
+            🔍 Discover
+        </button>
+        <button
+            hx-get="/api/pages/tree"
+            hx-swap="innerHTML"
+            hx-target="#tree-container"
+            class="btn btn-secondary"
+        >
+            🔄 Refresh
+        </button>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>🌳 Step 2: Explore & Select</h2>
+    <div class="stats">
+        <span id="total-nodes">Total: 0</span>
+        <span id="checked-count">Selected: 0</span>
+    </div>
+
+    <div id="tree-container" class="tree-container">
+        <p class="placeholder">Enter page IDs above and click "Discover" to get started</p>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>📤 Step 3: Export</h2>
+    <div class="form-actions">
+        <button
+            hx-post="/api/export/start"
+            hx-target="#export-status"
+            class="btn btn-success"
+            id="export-btn"
+        >
+            ⬇️ Export Selected Pages
+        </button>
+    </div>
+    <div id="export-status" class="export-status"></div>
+</section>
+
+<script>
+    // Auto-format comma-separated input
+    document.getElementById("page-ids").addEventListener("change", (e) => {
+        const ids = e.target.value
+            .split(",")
+            .map(x => x.trim())
+            .filter(x => x)
+            .join(", ");
+        e.target.value = ids;
+    });
+
+    // Prepare discover request
+    document.getElementById("discover-btn").addEventListener("htmx:configRequest", (e) => {
+        const pageIds = document.getElementById("page-ids").value
+            .split(",")
+            .map(x => x.trim())
+            .filter(x => x);
+
+        e.detail.headers["Content-Type"] = "application/json";
+        e.detail.body = JSON.stringify({ page_ids: pageIds });
+    });
+
+    // Update stats on tree changes
+    function updateStats() {
+        fetch("/api/pages/tree")
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById("total-nodes").textContent = `Total: ${data.total_nodes}`;
+                document.getElementById("checked-count").textContent = `Selected: ${data.checked_count}`;
+            });
+    }
+
+    // Polling for tree updates (alternative to HTMX)
+    document.addEventListener("htmx:afterSwap", () => {
+        updateStats();
+    });
+
+    // Initial stats
+    updateStats();
+</script>
+{% endblock %}

@@ -1,0 +1,72 @@
+<li class="tree-node" data-page-id="{{ root.id }}">
+    <div class="tree-node-inner">
+        <!-- Toggle Button -->
+        <button
+            class="tree-node-toggle"
+            {% if not root.children or root.children_loaded %}
+                {% if not root.children %}
+                    disabled
+                {% else %}
+                    hx-post="/api/pages/{{ root.id }}/load-children"
+                    hx-target="closest .tree-node"
+                    hx-swap="outerHTML"
+                    hx-indicator=".htmx-settling"
+                {% endif %}
+            {% else %}
+                hx-post="/api/pages/{{ root.id }}/load-children"
+                hx-target="closest .tree-node"
+                hx-swap="outerHTML"
+                hx-indicator=".htmx-settling"
+            {% endif %}
+            title="Expand to load children"
+        >
+            {% if root.children %}
+                ▼
+            {% elif root.children_loaded %}
+                ◁
+            {% else %}
+                ▶
+            {% endif %}
+        </button>
+
+        <!-- Checkbox -->
+        <input
+            type="checkbox"
+            class="tree-node-checkbox"
+            {% if root.checked %}checked{% endif %}
+            hx-post="/api/pages/{{ root.id }}/toggle"
+            hx-target="closest .tree-node"
+            hx-swap="outerHTML"
+            hx-on="change: function(e) { this.checked ? this.setAttribute('checked', '') : this.removeAttribute('checked'); }"
+            title="Select for export"
+        >
+
+        <!-- Label -->
+        <label class="tree-node-label {% if root.type == 'linked' %}linked{% endif %}">
+            <span class="tree-node-icon">
+                {% if root.type == 'linked' %}
+                    →
+                {% else %}
+                    📄
+                {% endif %}
+            </span>
+            <span class="tree-node-title" title="{{ root.title }}">{{ root.title }}</span>
+        </label>
+    </div>
+
+    <!-- Children -->
+    {% if root.children and root.children_loaded %}
+        <ul class="tree-node-children">
+            {% for child in root.children %}
+                {% set root = child %}
+                {% include "tree_node.html" with context %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+</li>
+
+<style>
+    li {
+        list-style: none;
+    }
+</style>
