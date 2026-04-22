@@ -1,5 +1,6 @@
 """Markdown export from Confluence HTML."""
 
+import html as html_module
 import re
 from datetime import datetime
 from pathlib import Path
@@ -15,144 +16,146 @@ class MarkdownExporter:
     """Converts Confluence HTML to Markdown with metadata."""
 
     def __init__(self, export_dir: Optional[Path] = None):
-        """Initialize MarkdownExporter.
-
-        Args:
-            export_dir: Directory for exports (default from settings)
-        """
         self.export_dir = export_dir or settings.export_dir
         self.export_dir.mkdir(parents=True, exist_ok=True)
 
-    def html_to_markdown(self, html: str) -> str:
-        """Convert HTML to Markdown using pandoc or fallback.
+    def html_to_markdown(self, html: str, page_title_map: dict[str, str] | None = None) -> str:
+        # Pre-process Confluence-specific macros before any conversion
+        html = self._convert_code_macros(html)
+        html = self._convert_ac_links(html, page_title_map or {})
 
-        Args:
-            html: HTML content
-
-        Returns:
-            Markdown content
-        """
         try:
             import pypandoc
-
-            # Try pandoc conversion
             md = pypandoc.convert_text(
-                html,
-                "markdown",
-                format="html",
-                extra_args=[
-                    "--wrap=none",
-                    "--from=html",
-                    "--to=markdown",
-                    "--no-highlight",
-                ],
+                html, "markdown", format="html",
+                extra_args=["--wrap=none", "--no-highlight"],
             )
-
             if md and md.strip():
-                logger.debug(f"Converted HTML to Markdown using pandoc")
-                return md
+                return html_module.unescape(md)
+        except (ImportError, Exception):
+            pass
 
-        except ImportError:
-            logger.debug("pypandoc not installed, using fallback")
-        except Exception as e:
-            logger.warning(f"Pandoc conversion failed: {e}, using fallback")
-
-        # Fallback to basic conversion
         return self._basic_html_to_markdown(html)
 
+    # ------------------------------------------------------------------
+    # Confluence macro converters (run before HTML→MD conversion)
+    # ------------------------------------------------------------------
+
+    def _convert_code_macros(self, html: str) -> str:
+        """Replace <ac:structured-macro ac:name="code"> with fenced code blocks."""
+        def replace(m: re.Match) -> str:
+            body = m.group(0)
+            lang_m = re.search(r'<ac:parameter ac:name="language">(.*?)</ac:parameter>', body, re.DOTALL)
+            lang = html_module.unescape(lang_m.group(1).strip()) if lang_m else ""
+            code_m = re.search(r'<!\[CDATA\[(.*?)]]>', body, re.DOTALL)
+            code = code_m.group(1).strip() if code_m else ""
+            return f"\n```{lang}\n{code}\n```\n"
+
+        return re.sub(
+            r'<ac:structured-macro[^>]*ac:name="code"[^>]*>.*?</ac:structured-macro>',
+            replace, html, flags=re.DOTALL | re.IGNORECASE,
+        )
+
+    def _convert_ac_links(self, html: str, page_title_map: dict[str, str]) -> str:
+        """Replace <ac:link> internal page links with Markdown links."""
+        def replace(m: re.Match) -> str:
+            body = m.group(0)
+
+            # Extract page title from <ri:page ri:content-title="...">
+            title_m = re.search(r'ri:content-title="([^"]*)"', body)
+            if not title_m:
+                # Not a page link (could be attachment etc.) — strip tags, keep text
+                return re.sub(r'<[^>]+>', '', body)
+            title = html_module.unescape(title_m.group(1))
+
+            # Extract link display text
+            text_m = re.search(r'<ac:link-body>(.*?)</ac:link-body>', body, re.DOTALL)
+            if not text_m:
+                text_m = re.search(r'<ac:plain-text-link-body>(.*?)</ac:plain-text-link-body>', body, re.DOTALL)
+            text = html_module.unescape(re.sub(r'<[^>]+>', '', text_m.group(1))) if text_m else title
+
+            target = page_title_map.get(title)
+            if target:
+                return f"[{text}]({target})"
+            return text  # page not exported/discovered — render as plain text
+
+        return re.sub(
+            r'<ac:link[^>]*>.*?</ac:link>',
+            replace, html, flags=re.DOTALL | re.IGNORECASE,
+        )
+
+    # ------------------------------------------------------------------
+    # Basic HTML → Markdown fallback
+    # ------------------------------------------------------------------
+
     def _basic_html_to_markdown(self, html: str) -> str:
-        """Basic HTML to Markdown conversion fallback.
-
-        Args:
-            html: HTML content
-
-        Returns:
-            Basic Markdown content
-        """
         md = html
 
         # Headers
-        md = re.sub(r'<h1[^>]*>(.*?)</h1>', r'# \1', md, flags=re.IGNORECASE | re.DOTALL)
-        md = re.sub(r'<h2[^>]*>(.*?)</h2>', r'## \1', md, flags=re.IGNORECASE | re.DOTALL)
-        md = re.sub(r'<h3[^>]*>(.*?)</h3>', r'### \1', md, flags=re.IGNORECASE | re.DOTALL)
-        md = re.sub(r'<h4[^>]*>(.*?)</h4>', r'#### \1', md, flags=re.IGNORECASE | re.DOTALL)
-        md = re.sub(r'<h5[^>]*>(.*?)</h5>', r'##### \1', md, flags=re.IGNORECASE | re.DOTALL)
-        md = re.sub(r'<h6[^>]*>(.*?)</h6>', r'###### \1', md, flags=re.IGNORECASE | re.DOTALL)
+        for level in range(1, 7):
+            h = '#' * level
+            md = re.sub(rf'<h{level}[^>]*>(.*?)</h{level}>', rf'{h} \1', md, flags=re.IGNORECASE | re.DOTALL)
 
-        # Formatting
+        # Inline formatting
         md = re.sub(r'<strong[^>]*>(.*?)</strong>', r'**\1**', md, flags=re.IGNORECASE | re.DOTALL)
         md = re.sub(r'<b[^>]*>(.*?)</b>', r'**\1**', md, flags=re.IGNORECASE | re.DOTALL)
         md = re.sub(r'<em[^>]*>(.*?)</em>', r'*\1*', md, flags=re.IGNORECASE | re.DOTALL)
         md = re.sub(r'<i[^>]*>(.*?)</i>', r'*\1*', md, flags=re.IGNORECASE | re.DOTALL)
         md = re.sub(r'<code[^>]*>(.*?)</code>', r'`\1`', md, flags=re.IGNORECASE | re.DOTALL)
 
-        # Code blocks
-        md = re.sub(
-            r'<pre[^>]*>(.*?)</pre>',
-            r'```\n\1\n```',
-            md,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
+        # Pre/code blocks (any remaining <pre> after macro conversion)
+        md = re.sub(r'<pre[^>]*>(.*?)</pre>', r'```\n\1\n```', md, flags=re.IGNORECASE | re.DOTALL)
 
         # Lists
         md = re.sub(r'<li[^>]*>(.*?)</li>', r'- \1', md, flags=re.IGNORECASE | re.DOTALL)
 
-        # Links
+        # Links (standard HTML)
         md = re.sub(
             r'<a[^>]*href=["\']([^"\']*)["\'][^>]*>(.*?)</a>',
-            r'[\2](\1)',
-            md,
-            flags=re.IGNORECASE | re.DOTALL,
+            r'[\2](\1)', md, flags=re.IGNORECASE | re.DOTALL,
         )
 
         # Images
         md = re.sub(
             r'<img[^>]*src=["\']([^"\']*)["\'][^>]*alt=["\']([^"\']*)["\'][^>]*>',
-            r'![\2](\1)',
-            md,
-            flags=re.IGNORECASE,
+            r'![\2](\1)', md, flags=re.IGNORECASE,
         )
         md = re.sub(
             r'<img[^>]*alt=["\']([^"\']*)["\'][^>]*src=["\']([^"\']*)["\'][^>]*>',
-            r'![\1](\2)',
-            md,
-            flags=re.IGNORECASE,
+            r'![\1](\2)', md, flags=re.IGNORECASE,
         )
 
-        # Paragraphs
+        # Block elements
         md = re.sub(r'<p[^>]*>(.*?)</p>', r'\1\n', md, flags=re.IGNORECASE | re.DOTALL)
         md = re.sub(r'<div[^>]*>(.*?)</div>', r'\1\n', md, flags=re.IGNORECASE | re.DOTALL)
-
-        # Line breaks
         md = re.sub(r'<br\s*/?>', '\n', md, flags=re.IGNORECASE)
 
-        # Remove any remaining HTML tags
+        # Strip remaining tags
         md = re.sub(r'<[^>]+>', '', md)
 
-        # Clean up whitespace
-        md = re.sub(r'\n\n+', '\n\n', md)  # Multiple newlines → double
-        md = re.sub(r'[ \t]+\n', '\n', md)  # Trailing whitespace
+        # Decode HTML entities (accents etc.)
+        md = html_module.unescape(md)
+
+        # Normalise whitespace
+        md = re.sub(r'\n\n+', '\n\n', md)
+        md = re.sub(r'[ \t]+\n', '\n', md)
 
         return md.strip()
 
+    # ------------------------------------------------------------------
+    # Filename helpers
+    # ------------------------------------------------------------------
+
     def sanitize_filename(self, title: str) -> str:
-        """Sanitize page title for filename.
+        safe = re.sub(r'[/\\:*?"<>|]', '_', title).strip('_.')
+        return safe[:200] if len(safe) > 200 else safe
 
-        Args:
-            title: Page title
+    def filename_for(self, page_id: str, title: str) -> str:
+        return f"{page_id}_{self.sanitize_filename(title)}.md"
 
-        Returns:
-            Safe filename
-        """
-        # Replace unsafe characters with underscore
-        unsafe_chars = r'[/\\:*?"<>|]'
-        safe = re.sub(unsafe_chars, '_', title)
-        # Remove leading/trailing underscores and dots
-        safe = safe.strip('_.')
-        # Limit to reasonable length
-        if len(safe) > 200:
-            safe = safe[:200]
-        return safe
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
 
     def save_markdown(
         self,
@@ -160,47 +163,32 @@ class MarkdownExporter:
         title: str,
         body: str,
         confluence_url: str,
+        page_title_map: dict[str, str] | None = None,
     ) -> Optional[Path]:
-        """Save page as Markdown file with YAML frontmatter.
+        """Convert and save a Confluence page as a Markdown file.
 
-        Args:
-            page_id: Confluence page ID
-            title: Page title
-            body: HTML body content
-            confluence_url: Full Confluence page URL
-
-        Returns:
-            Path to saved file or None if error
+        page_title_map: maps page title → local filename or full Confluence URL.
         """
         try:
-            # Convert HTML to Markdown
-            markdown_body = self.html_to_markdown(body)
+            markdown_body = self.html_to_markdown(body, page_title_map)
 
-            # Create YAML frontmatter
-            extracted_date = datetime.now().isoformat()
-            safe_title = self.sanitize_filename(title)
-            filename = f"{page_id}_{safe_title}.md"
-
-            # Escape quotes in YAML values
             safe_title_yaml = title.replace('"', '\\"')
             safe_url = confluence_url.replace('"', '\\"')
+            filename = self.filename_for(page_id, title)
 
-            frontmatter = f"""---
-confluence_id: "{page_id}"
-confluence_url: "{safe_url}"
-title: "{safe_title_yaml}"
-extracted_date: "{extracted_date}"
-extracted_by: "confluence-poc"
----
+            frontmatter = (
+                f'---\n'
+                f'confluence_id: "{page_id}"\n'
+                f'confluence_url: "{safe_url}"\n'
+                f'title: "{safe_title_yaml}"\n'
+                f'extracted_date: "{datetime.now().isoformat()}"\n'
+                f'extracted_by: "confluence-poc"\n'
+                f'---\n\n'
+            )
 
-"""
-
-            # Write file
             file_path = self.export_dir / filename
-            content = frontmatter + markdown_body
-
-            file_path.write_text(content, encoding="utf-8")
-            logger.info(f"Exported page {page_id} ({len(content)} bytes) to {file_path}")
+            file_path.write_text(frontmatter + markdown_body, encoding="utf-8")
+            logger.info(f"Exported page {page_id} ({len(frontmatter) + len(markdown_body)} bytes) to {file_path}")
             return file_path
 
         except Exception as e:

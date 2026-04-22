@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     """Application settings loaded from .env file."""
 
     # Confluence Cloud API
+    confluence_email: str
     confluence_token: str
     confluence_base_url: str
 

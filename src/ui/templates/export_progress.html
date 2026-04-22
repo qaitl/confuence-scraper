@@ -66,7 +66,7 @@
             <h4>📄 Exported Files ({{ exported_files|length }})</h4>
             <ul>
                 {% for file in exported_files %}
-                    <li><code>{{ file|basename }}</code></li>
+                    <li><code>{{ file.split('/')|last }}</code></li>
                 {% endfor %}
             </ul>
         </div>
@@ -76,7 +76,7 @@
     {% if exported_files %}
         <div class="export-dir">
             <strong>Export directory:</strong>
-            <code>{{ exported_files[0]|dirname }}</code>
+            <code>{{ exported_files[0].rsplit('/', 1)[0] }}</code>
         </div>
     {% endif %}
 
@@ -84,7 +84,7 @@
     <div class="export-actions">
         {% if status == "idle" or status == "completed" or status == "failed" %}
             <button
-                hx-post="/api/export/start"
+                hx-post="/htmx/export/start"
                 hx-swap="outerHTML"
                 hx-target="#export-status"
                 hx-on="htmx:afterRequest: refreshExportProgress()"
@@ -100,7 +100,7 @@
 
         {% if status == "running" %}
             <button
-                hx-get="/api/export/progress"
+                hx-get="/htmx/export/progress"
                 hx-swap="outerHTML"
                 hx-target="#export-status"
                 hx-trigger="every 1s"
@@ -351,7 +351,7 @@
     function refreshExportProgress() {
         // Auto-refresh every 2 seconds while running
         const interval = setInterval(() => {
-            fetch("/api/export/progress")
+            fetch("/api/export/progress")  // JSON endpoint from export.py
                 .then(r => r.json())
                 .then(data => {
                     if (data.status !== "running") {

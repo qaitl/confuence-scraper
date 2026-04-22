@@ -1,5 +1,6 @@
 """Confluence Cloud API client wrapper."""
 
+import base64
 from typing import Optional
 
 import httpx
@@ -14,17 +15,11 @@ logger = get_logger(__name__)
 class ConfluenceClient:
     """Client for Confluence Cloud REST API v2."""
 
-    def __init__(self, token: str, base_url: str):
-        """Initialize Confluence API client.
-
-        Args:
-            token: Confluence API token
-            base_url: Base URL for Confluence Cloud API v2
-        """
-        self.token = token
+    def __init__(self, email: str, token: str, base_url: str):
         self.base_url = base_url.rstrip("/")
+        credentials = base64.b64encode(f"{email}:{token}".encode()).decode()
         self.headers = {
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Basic {credentials}",
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
@@ -112,14 +107,13 @@ class ConfluenceClient:
         """
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                url = f"{self.base_url}/pages/{page_id}/body"
-                params = {"version": "latest"}
+                url = f"{self.base_url}/pages/{page_id}"
+                params = {"body-format": body_format}
 
                 response = await client.get(url, headers=self.headers, params=params)
                 response.raise_for_status()
                 data = response.json()
 
-                # Extract body from response
                 if "body" in data and body_format in data["body"]:
                     return data["body"][body_format].get("value")
                 return None

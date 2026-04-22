@@ -70,6 +70,19 @@ async def start_export(
     # Create exporter
     exporter = MarkdownExporter(export_dir=settings.export_dir)
 
+    # Build title → link map: exported pages → local filename, others → Confluence URL
+    base_url = settings.confluence_base_url.rstrip("/").replace("/api/v2", "")
+    exported_titles = {p.title for p in checked_pages}
+    page_title_map: dict[str, str] = {}
+    for p in checked_pages:
+        page_title_map[p.title] = exporter.filename_for(p.id, p.title)
+    for node_id, node in tree.nodes.items():
+        if node.title not in exported_titles:
+            if node.confluence_url:
+                page_title_map[node.title] = f"{base_url}{node.confluence_url}"
+            else:
+                page_title_map[node.title] = f"{base_url}/pages/{node_id}"
+
     # Export each page
     for idx, page_node in enumerate(checked_pages, 1):
         page_id = page_node.id
@@ -98,6 +111,7 @@ async def start_export(
                 title=page_node.title,
                 body=body_html,
                 confluence_url=page_node.confluence_url or "",
+                page_title_map=page_title_map,
             )
 
             if file_path:

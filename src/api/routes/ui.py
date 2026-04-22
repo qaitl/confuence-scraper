@@ -11,14 +11,14 @@ from src.logger import get_logger
 
 logger = get_logger(__name__)
 
-router = APIRouter(tags=["ui"])
+router = APIRouter(prefix="/htmx", tags=["ui"])
 
 # Setup templates
 templates_dir = Path(__file__).parent.parent.parent / "ui" / "templates"
 templates = Jinja2Templates(directory=templates_dir)
 
 
-@router.post("/api/pages/discover", response_class=HTMLResponse)
+@router.post("/pages/discover", response_class=HTMLResponse)
 async def discover_pages_html(
     request: Request,
     page_ids: str = Form(...),
@@ -54,31 +54,24 @@ async def discover_pages_html(
 
     # Render tree
     state = tree.get_tree_state()
-    return templates.TemplateResponse(
-        "tree.html",
-        {"request": request, "roots": state["roots"]},
-    )
+    return templates.TemplateResponse(request, "tree.html", {"roots": state["roots"]})
 
 
-@router.get("/api/pages/tree", response_class=HTMLResponse)
+@router.get("/pages/tree", response_class=HTMLResponse)
 async def get_tree_html(
     request: Request,
     tree = Depends(get_tree_builder),
 ) -> str:
     """Get tree state as HTML (HTMX endpoint)."""
     state = tree.get_tree_state()
-
-    return templates.TemplateResponse(
-        "tree.html",
-        {"request": request, "roots": state["roots"]},
-    )
+    return templates.TemplateResponse(request, "tree.html", {"roots": state["roots"]})
 
 
-@router.post("/api/pages/{page_id}/toggle", response_class=HTMLResponse)
+@router.post("/pages/{page_id}/toggle", response_class=HTMLResponse)
 async def toggle_page_html(
     request: Request,
     page_id: str,
-    checked: bool = Form(...),
+    checked: bool = Form(False),
     tree = Depends(get_tree_builder),
 ) -> str:
     """Toggle page and return updated tree (HTMX endpoint)."""
@@ -90,13 +83,10 @@ async def toggle_page_html(
     logger.info(f"Toggled page {page_id}: checked={checked}")
 
     state = tree.get_tree_state()
-    return templates.TemplateResponse(
-        "tree.html",
-        {"request": request, "roots": state["roots"]},
-    )
+    return templates.TemplateResponse(request, "tree.html", {"roots": state["roots"]})
 
 
-@router.post("/api/pages/{page_id}/load-children", response_class=HTMLResponse)
+@router.post("/pages/{page_id}/load-children", response_class=HTMLResponse)
 async def load_children_html(
     request: Request,
     page_id: str,
@@ -164,13 +154,10 @@ async def load_children_html(
         return f'<p class="error">Error loading children: {str(e)}</p>'
 
     state = tree.get_tree_state()
-    return templates.TemplateResponse(
-        "tree.html",
-        {"request": request, "roots": state["roots"]},
-    )
+    return templates.TemplateResponse(request, "tree.html", {"roots": state["roots"]})
 
 
-@router.post("/api/export/start", response_class=HTMLResponse)
+@router.post("/export/start", response_class=HTMLResponse)
 async def start_export_html(
     request: Request,
     confluence = Depends(get_confluence_client),
@@ -182,9 +169,9 @@ async def start_export_html(
 
     # Render progress template
     return templates.TemplateResponse(
+        request,
         "export_progress.html",
         {
-            "request": request,
             "status": result.status,
             "processed": result.processed,
             "total": result.total,
@@ -195,15 +182,15 @@ async def start_export_html(
     )
 
 
-@router.get("/api/export/progress", response_class=HTMLResponse)
+@router.get("/export/progress", response_class=HTMLResponse)
 async def get_export_progress_html(request: Request) -> str:
     """Get export progress as HTML (HTMX endpoint)."""
     result = await export_routes.get_export_progress()
 
     return templates.TemplateResponse(
+        request,
         "export_progress.html",
         {
-            "request": request,
             "status": result.status,
             "processed": result.processed,
             "total": result.total,

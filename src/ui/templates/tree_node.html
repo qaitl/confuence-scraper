@@ -3,20 +3,12 @@
         <!-- Toggle Button -->
         <button
             class="tree-node-toggle"
-            {% if not root.children or root.children_loaded %}
-                {% if not root.children %}
-                    disabled
-                {% else %}
-                    hx-post="/api/pages/{{ root.id }}/load-children"
-                    hx-target="closest .tree-node"
-                    hx-swap="outerHTML"
-                    hx-indicator=".htmx-settling"
-                {% endif %}
+            {% if root.children_loaded and not root.children %}
+                disabled
             {% else %}
-                hx-post="/api/pages/{{ root.id }}/load-children"
+                hx-post="/htmx/pages/{{ root.id }}/load-children"
                 hx-target="closest .tree-node"
                 hx-swap="outerHTML"
-                hx-indicator=".htmx-settling"
             {% endif %}
             title="Expand to load children"
         >
@@ -32,12 +24,14 @@
         <!-- Checkbox -->
         <input
             type="checkbox"
+            name="checked"
+            value="true"
             class="tree-node-checkbox"
             {% if root.checked %}checked{% endif %}
-            hx-post="/api/pages/{{ root.id }}/toggle"
+            hx-post="/htmx/pages/{{ root.id }}/toggle"
             hx-target="closest .tree-node"
             hx-swap="outerHTML"
-            hx-on="change: function(e) { this.checked ? this.setAttribute('checked', '') : this.removeAttribute('checked'); }"
+            hx-trigger="change"
             title="Select for export"
         >
 

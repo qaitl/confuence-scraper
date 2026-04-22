@@ -17,8 +17,7 @@
     </div>
     <div class="form-actions">
         <button
-            hx-post="/api/pages/discover"
-            hx-on="htmx:configRequest: event.detail.parameters = {page_ids: document.getElementById('page-ids').value.split(',').map(x => x.trim()).filter(x => x)}"
+            hx-post="/htmx/pages/discover"
             hx-swap="innerHTML"
             hx-target="#tree-container"
             class="btn btn-primary"
@@ -27,7 +26,7 @@
             🔍 Discover
         </button>
         <button
-            hx-get="/api/pages/tree"
+            hx-get="/htmx/pages/tree"
             hx-swap="innerHTML"
             hx-target="#tree-container"
             class="btn btn-secondary"
@@ -53,7 +52,7 @@
     <h2>📤 Step 3: Export</h2>
     <div class="form-actions">
         <button
-            hx-post="/api/export/start"
+            hx-post="/htmx/export/start"
             hx-target="#export-status"
             class="btn btn-success"
             id="export-btn"
@@ -77,13 +76,7 @@
 
     // Prepare discover request
     document.getElementById("discover-btn").addEventListener("htmx:configRequest", (e) => {
-        const pageIds = document.getElementById("page-ids").value
-            .split(",")
-            .map(x => x.trim())
-            .filter(x => x);
-
-        e.detail.headers["Content-Type"] = "application/json";
-        e.detail.body = JSON.stringify({ page_ids: pageIds });
+        e.detail.parameters = { page_ids: document.getElementById("page-ids").value.trim() };
     });
 
     // Update stats on tree changes

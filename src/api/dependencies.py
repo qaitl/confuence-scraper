@@ -15,6 +15,7 @@ def get_confluence_client() -> ConfluenceClient:
     global _confluence_client
     if _confluence_client is None:
         _confluence_client = ConfluenceClient(
+            email=settings.confluence_email,
             token=settings.confluence_token,
             base_url=settings.confluence_base_url,
         )
